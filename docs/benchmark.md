@@ -114,7 +114,7 @@ the sum of the row medians. Empty templates count toward totals but have no usef
 
 ### Baseline profile
 
-On Walker (Linux x86_64), the 4195e0e package took 3,521.03 ms against typed JS at
+On a Linux x86_64 host, the 4195e0e package took 3,521.03 ms against typed JS at
 6,216.00 ms (1.77×). Three additional passes timed each public call independently.
 
 | Call | Included work | Median ms | Share |
@@ -142,7 +142,7 @@ Leaf membership, triangle arithmetic, tangent normalization and the floor test a
 
 ### Single-threaded results
 
-Walker, Linux x86_64, Node v24.22.3. The 9e46bf7 archive built on tencent-sg has
+Same Linux x86_64 host, Node v24.22.3. The 9e46bf7 package archive has
 SHA-256 `616e64f94909efc9c7d95402807c08dfd0c0c8b3fde5006bc8e3b5e03260d21f`.
 All 419,632 queries matched. All 27 nonempty templates exceeded 2×. The five empty
 templates took less than 0.001 ms each. Full passes took 6,240.80, 6,207.11 and
@@ -187,7 +187,8 @@ templates took less than 0.001 ms each. Full passes took 6,240.80, 6,207.11 and
 ### Architecture check
 
 The same archive passed all 419,632 comparisons on Linux arm64 Node v24.22.3 under
-QEMU 10.0.13 on Walker. Both x86_64 and emulated arm64 reproduced the large-scene
-digest above. Native arm64 hardware was unavailable. No emulated timing contributes
+QEMU 10.0.13. Both x86_64 and emulated arm64 reproduced the large-scene digest above.
+On native arm64 (macOS, Node v26.9.0) the same archive passed all 17 package tests,
+including the large-scene digest. No emulated timing contributes
 to the speedup. To check an already validated dump set without loading the TypeScript
 casters, use `node replay.mjs <directory> - <unpacked-package/index.js>`.

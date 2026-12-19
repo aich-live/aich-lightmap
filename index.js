@@ -42,13 +42,13 @@ export function buildBVH(positions, indices) {
   return tree
 }
 
-export function occlusion(tree, origins, normals, rays, radius, bias) {
+export function occlusion(tree, origins, normals, rays, radius, bias, floor = NaN) {
   const wasm = instances.get(tree)
   if (!wasm) throw new TypeError('Expected a BVH')
   const count = triples(origins)
   if (triples(normals) !== count || !triples(rays)) throw new RangeError('Invalid batch dimensions')
   if (!Number.isFinite(radius) || !Number.isFinite(bias)) throw new RangeError('Expected finite distances')
   upload(wasm, origins, normals, rays)
-  const address = wasm.evaluate(count, radius, bias) >>> 0
+  const address = wasm.evaluate(count, radius, bias, floor) >>> 0
   return new Float32Array(wasm.memory.buffer, address, count).slice()
 }

@@ -25,10 +25,13 @@ const exposure = occlusion(tree, origins, normals, rays, 0.3, 0.001)
 - `buildBVH(positions, indices)` snapshots flat XYZ Float64Array positions and zero-based
   Uint32Array triangle triples. Reuse the opaque tree across batches. Drop the handle to let
   the garbage collector reclaim its WASM instance, hierarchy and scratch memory.
-- `occlusion(tree, origins, normals, rays, radius, bias)` takes three flat Float64Array buffers.
+- `occlusion(tree, origins, normals, rays, radius, bias, floor?)` takes three flat Float64Array buffers.
   Supply one unit normal per origin and a shared nonempty set of unit hemisphere rays in local
   tangent, bitangent, normal coordinates. Generate directions in the caller with the same math
-  library as the reference. Radius and bias use mesh units.
+  library as the reference. Radius, bias and optional floor height use mesh units.
+  Omit the floor or pass NaN to disable it. A downward ray also counts as blocked when its
+  biased origin is at or above `floor - bias` and its signed distance along the ray to the
+  horizontal plane Y = floor is strictly less than the radius.
 - The result is an independent Float32Array with one value per origin. Zero means fully blocked.
   One means every ray escaped. Mesh vertices and query points may differ.
 

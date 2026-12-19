@@ -114,3 +114,20 @@ test('isolated blockers across thousands of tiny leaves', () => {
   const args = [origins, normals, f(0.5, -0.5, 1), 1, 0]
   assert.deepEqual(compare({ positions, indices, args }), new Float32Array(count))
 })
+
+test('floor uses biased height, inclusive lower tolerance and exclusive radius', () => {
+  const tree = buildBVH(f(), new Uint32Array())
+  const down = f(0, -1, 0)
+  const sample = (y, floor) => occlusion(tree, f(0, y, 0), down, forward, 0.5, 0.125, floor)[0]
+  assert.equal(sample(0.5), 1)
+  assert.equal(sample(0.5, 0), 0)
+  assert.equal(sample(0.625, 0), 1)
+  assert.equal(sample(1, 1), 0)
+  assert.equal(sample(1 - Number.EPSILON, 1), 1)
+})
+
+test('only downward rays in the transformed frame hit the floor', () => {
+  const tree = buildBVH(f(), new Uint32Array())
+  const rays = f(0, -1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+  assert.equal(occlusion(tree, f(0, 0.1, 0), forward, rays, 0.3, 0, 0)[0], 0.75)
+})

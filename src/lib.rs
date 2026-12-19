@@ -159,7 +159,7 @@ impl Ray {
     }
 }
 
-fn exposure(tree: &Tree, p: V, n: V, rays: &[V], radius: f64, bias: f64) -> f32 {
+fn exposure(tree: &Tree, p: V, n: V, rays: &[V], radius: f64, bias: f64, floor: f64) -> f32 {
     let axis = if n[1].abs() > 0.9 {
         [1.0, 0.0, 0.0]
     } else {
@@ -182,7 +182,10 @@ fn exposure(tree: &Tree, p: V, n: V, rays: &[V], radius: f64, bias: f64) -> f32 
             radius,
             bias,
         };
-        if tree.blocked(&ray) {
+        let floor_hit = dir[1] < 0.0
+            && origin[1] >= floor - bias
+            && (floor - origin[1]) / dir[1] < radius;
+        if floor_hit || tree.blocked(&ray) {
             hits += 1;
         }
     }
@@ -245,7 +248,7 @@ pub fn build() {
 }
 
 #[no_mangle]
-pub fn evaluate(count: usize, radius: f64, bias: f64) -> *const f32 {
+pub fn evaluate(count: usize, radius: f64, bias: f64, floor: f64) -> *const f32 {
     STATE.with_borrow_mut(|s| {
         let tree = s.tree.as_ref().unwrap();
         let (origins, rest) = s.vectors.split_at(count);
@@ -255,7 +258,7 @@ pub fn evaluate(count: usize, radius: f64, bias: f64) -> *const f32 {
             origins
                 .iter()
                 .zip(normals)
-                .map(|(&p, &n)| exposure(tree, p, n, rays, radius, bias)),
+                .map(|(&p, &n)| exposure(tree, p, n, rays, radius, bias, floor)),
         );
         s.results.as_ptr()
     })

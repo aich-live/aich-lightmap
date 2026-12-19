@@ -125,3 +125,69 @@ On Walker (Linux x86_64), the 4195e0e package took 3,521.03 ms against typed JS 
 The two call medians need not sum to the end-to-end median. Even eliminating build time
 entirely would leave only 31 ms of headroom at twice the typed throughput. The query path
 is the priority. Tangent frames were already computed once per vertex.
+
+### Changes measured
+
+The one-shot `meshOcclusion` entry point rebuilds every mesh in a shared instance. It
+retains scratch capacity and copies the result before reuse. The retained-tree API still
+owns separate instances. Construction accumulates prefix and suffix bounds once per bin
+instead of scanning both sides again for every candidate split.
+
+Traversal selects a parallel or regular path once per ray. The regular sibling test uses
+standard SIMD128 pmin/pmax. For finite geometry and origins, subtraction can overflow to
+infinity. Multiplying by a finite nonzero reciprocal still cannot produce NaN. Equal
+endpoints may select either sign of zero because the remaining operations only select
+endpoints and compare inclusively. Nonfinite or zero reciprocals take the scalar path.
+Leaf membership, triangle arithmetic, tangent normalization and the floor test are unchanged.
+
+### Single-threaded results
+
+Walker, Linux x86_64, Node v24.22.3. The 9e46bf7 archive built on tencent-sg has
+SHA-256 `616e64f94909efc9c7d95402807c08dfd0c0c8b3fde5006bc8e3b5e03260d21f`.
+All 419,632 queries matched. All 27 nonempty templates exceeded 2×. The five empty
+templates took less than 0.001 ms each. Full passes took 6,240.80, 6,207.11 and
+6,190.71 ms for typed JS and 2,147.03, 2,159.70 and 2,141.94 ms for WASM.
+
+| Template | Meshes | Typed JS ms | WASM ms | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| a-frame-cabin | 94 | 160.83 | 54.02 | 2.98× |
+| accessible-single-level | 0 | 0.00 | 0.00 | — |
+| backyard-cottage | 36 | 173.66 | 58.43 | 2.97× |
+| brick-family-house-with-garage | 79 | 317.83 | 109.46 | 2.90× |
+| cold-climate-family-house | 51 | 224.80 | 75.46 | 2.98× |
+| compact-townhouse | 0 | 0.00 | 0.00 | — |
+| courtyard-house | 0 | 0.00 | 0.00 | — |
+| earth-courtyard-house | 0 | 0.00 | 0.00 | — |
+| garden-house-with-studio | 63 | 243.70 | 85.67 | 2.84× |
+| mediterranean-courtyard-house | 76 | 254.18 | 87.88 | 2.89× |
+| modern-farmhouse | 77 | 248.72 | 86.16 | 2.89× |
+| modern-flat-roof-villa | 96 | 321.66 | 111.37 | 2.89× |
+| narrow-plot-cottage | 49 | 213.03 | 76.58 | 2.78× |
+| nordic-gable-house | 53 | 165.37 | 59.24 | 2.79× |
+| olive-court-house | 37 | 139.05 | 48.17 | 2.89× |
+| orchard-garden-cottage | 49 | 214.84 | 76.82 | 2.80× |
+| paired-wing-garden-house | 40 | 144.06 | 50.08 | 2.88× |
+| rain-porch-cottage | 43 | 157.09 | 53.92 | 2.91× |
+| raised-timber-house | 46 | 121.81 | 43.81 | 2.78× |
+| raised-timber-stilt-house | 47 | 186.99 | 67.24 | 2.78× |
+| rammed-earth-roof-terrace-house | 67 | 244.15 | 85.37 | 2.86× |
+| semi-detached-duplex | 84 | 357.64 | 117.15 | 3.05× |
+| split-level-hillside-house | 61 | 305.77 | 96.12 | 3.18× |
+| step-free-single-level-house | 62 | 241.29 | 99.67 | 2.42× |
+| streetfront-maker-house | 47 | 162.69 | 56.80 | 2.86× |
+| three-bedroom-bungalow | 0 | 0.00 | 0.00 | — |
+| timber-barn-house-with-mezzanine | 69 | 223.39 | 80.27 | 2.78× |
+| tropical-courtyard-bungalow | 67 | 252.04 | 84.74 | 2.97× |
+| tropical-modern-family-house | 90 | 332.70 | 112.52 | 2.96× |
+| tropical-veranda-house | 75 | 319.91 | 109.98 | 2.91× |
+| urban-narrow-townhouse | 51 | 292.64 | 94.36 | 3.10× |
+| winter-sunroom-house | 42 | 169.60 | 57.22 | 2.96× |
+| **Corpus median** | **1,651** | **6,207.11** | **2,147.03** | **2.89×** |
+
+### Architecture check
+
+The same archive passed all 419,632 comparisons on Linux arm64 Node v24.22.3 under
+QEMU 10.0.13 on Walker. Both x86_64 and emulated arm64 reproduced the large-scene
+digest above. Native arm64 hardware was unavailable. No emulated timing contributes
+to the speedup. To check an already validated dump set without loading the TypeScript
+casters, use `node replay.mjs <directory> - <unpacked-package/index.js>`.

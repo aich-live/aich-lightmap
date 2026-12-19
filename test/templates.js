@@ -12,16 +12,18 @@ async function caster(path, marker, extra) {
   const end = source.indexOf(marker)
   assert(end > 0)
   const file = directory + '/replay-' + process.pid + extra.length + '.ts'
-  writeFileSync(file, source.slice(0, end) + '  return caster;\n}\nexport { vertexOcclusion' + extra + ' };\n',
-    { flag: 'wx' })
+  const code = source.slice(0, end) + '  return caster;\n}\nexport { vertexOcclusion' + extra + ' };\n'
+  writeFileSync(file, code, { flag: 'wx' })
   try {
     return await import(file)
   } finally {
     unlinkSync(file)
   }
 }
-const ref = await caster(original, '  const values = Array.from', ', point, RADIUS_M, BIAS_M')
-const typed = await caster(directory + '/occlusion.ts', '  const values = new Array', '')
+const verifyOnly = original === '-'
+const ref = verifyOnly ? null
+  : await caster(original, '  const values = Array.from', ', point, RADIUS_M, BIAS_M')
+const typed = verifyOnly ? null : await caster(directory + '/occlusion.ts', '  const values = new Array', '')
 
 function parse(file) {
   const data = readFileSync(root + '/' + file)
@@ -35,8 +37,6 @@ function parse(file) {
   const meshes = Array.from({ length: data.readUInt32LE(4) }, () => {
     const [v, t, q, r] = take(Uint32Array, 4)
     const [radius, bias, floor] = take(Float64Array, 3)
-    assert.equal(radius, ref.RADIUS_M)
-    assert.equal(bias, ref.BIAS_M)
     const p = take(Float64Array, v * 3)
     const indices = take(Uint32Array, t * 3)
     const origins = take(Float64Array, q * 3)
@@ -44,12 +44,16 @@ function parse(file) {
     const rays = take(Float64Array, r * 3)
     const expected = take(Float32Array, q)
     const height = Number.isNaN(floor) ? undefined : floor
+    const mesh = { p, indices, origins, normals, rays, radius, bias, height, expected }
+    if (verifyOnly) return mesh
+    assert.equal(radius, ref.RADIUS_M)
+    assert.equal(bias, ref.BIAS_M)
     const tree = ref.furnishingOcclusion(Array.from(p), [], Array.from(indices))
     const directions = Array.from({ length: r }, (_, i) => ref.point(rays, i))
     const values = Float32Array.from(expected, (_, i) =>
       ref.vertexOcclusion(ref.point(origins, i), ref.point(normals, i), tree, directions, height))
     check(values, expected)
-    return { p, indices, origins, normals, rays, radius, bias, height, expected }
+    return mesh
   })
   assert.equal(offset, data.length)
   return meshes
@@ -92,6 +96,15 @@ const median = a => [...a].sort((a, b) => a - b)[1]
 const files = readdirSync(root).filter(f => f.endsWith('.occlusion.bin')).sort()
 assert.equal(files.length, 32)
 const scenes = files.map(parse)
+const meshes = scenes.flat()
+const count = meshes.reduce((n, m) => n + m.expected.length, 0)
+assert.equal(meshes.length, 1651)
+assert.equal(count, 419632)
+if (verifyOnly) {
+  for (const mesh of meshes) check(kernel(mesh), mesh.expected)
+  console.log(process.arch, 'verified queries', count)
+  process.exit(0)
+}
 const totals = [[0, 0, 0], [0, 0, 0]]
 const components = [[0, 0, 0], [0, 0, 0]]
 for (const [index, meshes] of scenes.entries()) {
@@ -113,7 +126,7 @@ for (const [index, meshes] of scenes.entries()) {
 console.log('totals', totals, totals.map(median))
 if (!wasm.meshOcclusion) {
   for (let i = 0; i < 3; i++) {
-    for (const mesh of scenes.flat()) profile(mesh).forEach((ms, k) => components[k][i] += ms)
+    for (const mesh of meshes) profile(mesh).forEach((ms, k) => components[k][i] += ms)
   }
   console.log('build/query', components.map(median))
 }

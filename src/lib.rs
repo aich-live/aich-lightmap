@@ -1,6 +1,8 @@
 // Each WebAssembly instance owns one hierarchy and reusable transfer buffers.
 // Only the module wrapper accesses the raw buffer pointers.
+mod tree;
 use std::cell::RefCell;
+use tree::Tree;
 
 type V = [f64; 3];
 
@@ -155,19 +157,9 @@ impl Ray {
         let t = dot(tri.v, q) / det;
         v >= 0.0 && u + v <= 1.0 && t > self.bias && t < self.radius
     }
-
-    fn blocked(&self, node: &Node) -> bool {
-        if !self.intersects(node.bounds) {
-            return false;
-        }
-        match &node.branch {
-            Branch::Leaf(tris) => tris.iter().any(|t| self.hits(t)),
-            Branch::Pair(l, r) => self.blocked(l) || self.blocked(r),
-        }
-    }
 }
 
-fn exposure(tree: &Node, p: V, n: V, rays: &[V], radius: f64, bias: f64) -> f32 {
+fn exposure(tree: &Tree, p: V, n: V, rays: &[V], radius: f64, bias: f64) -> f32 {
     let axis = if n[1].abs() > 0.9 {
         [1.0, 0.0, 0.0]
     } else {
@@ -190,7 +182,7 @@ fn exposure(tree: &Node, p: V, n: V, rays: &[V], radius: f64, bias: f64) -> f32 
             radius,
             bias,
         };
-        if ray.blocked(tree) {
+        if tree.blocked(&ray) {
             hits += 1;
         }
     }
@@ -202,7 +194,7 @@ struct State {
     vectors: Vec<V>,
     indices: Vec<u32>,
     results: Vec<f32>,
-    tree: Option<Node>,
+    tree: Option<Tree>,
 }
 
 thread_local! {
@@ -248,7 +240,7 @@ pub fn build() {
             })
             .collect();
         s.indices = Vec::new();
-        s.tree = Some(hierarchy(&mut faces));
+        s.tree = Some(Tree::new(hierarchy(&mut faces)));
     });
 }
 

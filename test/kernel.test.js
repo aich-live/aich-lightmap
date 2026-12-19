@@ -85,3 +85,32 @@ test('100000 triangles, 50000 samples, 24 directions', () => {
   const hash = createHash('sha256').update(result).digest('hex')
   assert.equal(hash, '7551d014ab0bf8932786919f636f5901b76508eb11b193c68b33bb872767db89')
 })
+
+test('inclusive slab faces and edges with finite and parallel directions', () => {
+  const positions = f(0, 0, 0.5, 1, 0, 0.5, 0, 1, 0.5)
+  const indices = Uint32Array.from({ length: 96 }, (_, i) => i % 3)
+  for (const [x, y] of [[0, 0.25], [0, 0], [1, 0], [0, 1]]) {
+    for (const [dx, dy] of [[0, 0], [0.5, 0.5], [-0.5, -0.5]]) {
+      const args = [f(x - dx / 2, y - dy / 2, 0), forward, f(dx, dy, 1), 1, 0]
+      assert.equal(compare({ positions, indices, args })[0], 0)
+    }
+  }
+})
+
+test('isolated blockers across thousands of tiny leaves', () => {
+  const count = 16384
+  const positions = new Float64Array(count * 9)
+  const indices = Uint32Array.from({ length: count * 3 }, (_, i) => i)
+  const origins = new Float64Array(count * 3)
+  const normals = new Float64Array(count * 3)
+  const width = 1 / 1024
+  for (let i = 0; i < count; i++) {
+    const x = (i % 128) / 32
+    const y = Math.floor(i / 128) / 32
+    positions.set([x, y, 0.5, x + width, y, 0.5, x, y + width, 0.5], i * 9)
+    origins.set([x - 0.25, y + 0.25, 0], i * 3)
+    normals.set(forward, i * 3)
+  }
+  const args = [origins, normals, f(0.5, -0.5, 1), 1, 0]
+  assert.deepEqual(compare({ positions, indices, args }), new Float32Array(count))
+})

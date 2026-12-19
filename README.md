@@ -2,7 +2,7 @@
 
 Compute short-range vertex exposure against an indexed triangle mesh. The npm archive includes
 a dependency-free Rust kernel compiled to WebAssembly. Consumers need Node 22 or a modern browser
-with WebAssembly and ES module support.
+with WebAssembly SIMD128 and ES module support.
 
 Install with `npm install ./aich-lightmap-0.1.0.tgz`. For a browser, serve `index.js` and
 `occlusion.wasm` side by side over HTTP and import the module by URL or use an import map.
@@ -43,8 +43,9 @@ The kernel selects the X helper axis when `abs(n.y) > 0.9` and Y otherwise. It s
 by `normal * bias`, tests slabs inclusively over [0, radius], and treats a non-finite reciprocal
 as a parallel component. A two-sided triangle blocks when its absolute determinant is at least
 1e-10, its barycentric coordinates include the point (edges included), and
-`bias < distance < radius`. Traversal stops at the first blocker. Arithmetic uses ordered scalar
-f64 operations without fast math, reassociation, fused multiply-add or relaxed SIMD. Only the
+`bias < distance < radius`. Traversal stops at the first blocker. Sibling boxes use two independent SIMD128 f64
+lanes. Triangle tests use ordered scalar f64 operations without fast math, reassociation,
+fused multiply-add or relaxed SIMD. Only the
 final `1 - hits / rayCount` rounds to f32.
 
 ## Development

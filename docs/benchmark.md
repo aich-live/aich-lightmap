@@ -24,3 +24,71 @@ The 200,000 output bytes on x86_64 have SHA-256
 `7551d014ab0bf8932786919f636f5901b76508eb11b193c68b33bb872767db89`.
 The packed test checks this fingerprint as well as direct byte equality with both JS versions.
 Native arm64 verification remains pending. The CI matrix runs the same archive on each platform.
+
+## Round two
+
+The new build keeps the original partition through leaf creation. It then groups whole leaves
+with a 12-bin surface area heuristic (SAH) and stores sibling bounds together in a flat vector
+in WASM linear memory. A second vector holds contiguous triangles. Each internal node tests
+both children in independent SIMD128 lanes. Parallel components use the scalar slab path.
+
+This preserves the original candidate set up to any-hit termination. A new ancestor encloses
+each original leaf beneath it. For a fixed finite reciprocal, subtraction and multiplication
+are monotone in each slab endpoint (with order reversed for a negative reciprocal). Widening a
+slab therefore cannot shorten the accepted interval. Parallel containment is inclusive too.
+The same reasoning applies to the original ancestors. Testing the unchanged leaf boxes avoids
+introducing tighter culls even when the triangle and slab calculations round differently.
+The triangle operation sequence and strict distance comparisons are unchanged.
+
+### Component measurements
+
+Each row below used one warm-up and three timed batches on the same fixture. Every batch
+matched the pinned digest. The first group changes one thing at a time from the original WASM.
+Small differences are within run-to-run variation.
+
+| Original kernel variant | Median ms |
+| --- | ---: |
+| Unchanged | 2128 |
+| Recalculate both edges per intersection | 2131 |
+| Recompute the frame per ray | 2361 |
+| Continue after a hit | 2244 |
+| Remove radius limit from slabs only | 3265 |
+| Raise leaf capacity from 8 to 16 | 2202 |
+
+| Flat sibling pairs, exploratory build | Median ms |
+| --- | ---: |
+| Halve the ordered leaf list, fixed stack | 1429 |
+| Binned SAH, fixed stack | 945 |
+| Binned SAH, recursive traversal | 733 |
+
+The exploratory builds used SIMD comparison-based min/max for slab selection. The release
+uses strict IEEE min/max, including signed-zero handling. Only the release timings below
+count toward the thresholds. The selected split keeps at most three quarters of the leaves
+on either side, bounding recursion without a per-ray heap allocation. Construction is more
+expensive. Single observations were 84 ms for the original tree and 172 ms for the recursive
+prototype, excluded from all evaluation times.
+
+### Release results
+
+Same host, toolchain, fixture and rotating five-round protocol as above, at revision
+`1b3e75b`. All timed results matched byte for byte. The median cleared the 1450 ms cap
+and both speed targets (5× and 3×).
+
+| Implementation | Median ms | Min–max ms | Time relative to WASM |
+| --- | ---: | ---: | ---: |
+| Reference JS | 7235.01 | 7038.42–7663.09 | 5.89× |
+| JS with Float64Array scratch | 4617.79 | 4387.91–4821.61 | 3.76× |
+| WASM including transfers | 1228.94 | 1147.66–1289.83 | 1.00× |
+
+A separate Node `--cpu-prof` run retained symbols and disabled inlining of `Ray::hits`
+to distinguish triangle work from traversal. It covered fixture setup, one build and four
+evaluations. These self-sample shares approximate the work distribution. Instrumentation
+changes code generation, so they cannot be applied directly to the release median.
+
+| Sample location | Samples | Share |
+| --- | ---: | ---: |
+| Tree traversal and sibling slab tests | 2846 | 61.3% |
+| Triangle intersections | 1217 | 26.2% |
+| Remaining evaluate work including frames and ray setup | 282 | 6.1% |
+| WASM to JS calls | 10 | 0.2% |
+| Other including setup and construction | 288 | 6.2% |

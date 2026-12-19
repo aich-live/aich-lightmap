@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { buildBVH, occlusion } from 'aich-lightmap'
+import { buildBVH, meshOcclusion, occlusion } from 'aich-lightmap'
 import { build, reference } from './reference.js'
 import { typed } from './typed.js'
 import { large, random } from './scenes.js'
@@ -17,7 +17,7 @@ function compare({ positions, indices, args }) {
   const expected = reference(tree, ...args)
   const actual = occlusion(buildBVH(positions, indices), ...args)
   assert.ok(actual instanceof Float32Array)
-  for (const out of [actual, typed(tree, ...args)]) {
+  for (const out of [actual, meshOcclusion(positions, indices, ...args), typed(tree, ...args)]) {
     assert.deepEqual(Buffer.from(out.buffer), Buffer.from(expected.buffer))
   }
   return actual
@@ -130,4 +130,15 @@ test('only downward rays in the transformed frame hit the floor', () => {
   const tree = buildBVH(f(), new Uint32Array())
   const rays = f(0, -1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
   assert.equal(occlusion(tree, f(0, 0.1, 0), forward, rays, 0.3, 0, 0)[0], 0.75)
+})
+
+test('one-shot meshes keep outputs and retained trees independent across rebuilds', () => {
+  const positions = f(0, 0, 0.5, 1, 0, 0.5, 0, 1, 0.5)
+  const tree = buildBVH(positions, one)
+  const args = [f(0, 0, 0), forward, forward, 1, 0]
+  const first = meshOcclusion(positions, one, ...args)
+  assert.throws(() => meshOcclusion(f(), one, ...args), RangeError)
+  assert.equal(meshOcclusion(f(), new Uint32Array(), ...args)[0], 1)
+  assert.equal(first[0], 0)
+  assert.equal(occlusion(tree, ...args)[0], 0)
 })

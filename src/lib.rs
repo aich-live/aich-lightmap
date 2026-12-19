@@ -223,6 +223,7 @@ pub fn indices(count: usize) -> *mut u32 {
 #[no_mangle]
 pub fn build() {
     STATE.with_borrow_mut(|s| {
+        s.tree = None;
         let mut faces: Vec<_> = s
             .indices
             .chunks_exact(3)
@@ -242,7 +243,7 @@ pub fn build() {
                 )
             })
             .collect();
-        s.indices = Vec::new();
+        s.indices.clear();
         s.tree = Some(Tree::new(hierarchy(&mut faces)));
     });
 }

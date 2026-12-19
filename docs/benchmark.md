@@ -92,3 +92,36 @@ changes code generation, so they cannot be applied directly to the release media
 | Remaining evaluate work including frames and ray setup | 282 | 6.1% |
 | WASM to JS calls | 10 | 0.2% |
 | Other including setup and construction | 288 | 6.2% |
+
+## Template replay
+
+Use a disposable aich checkout at 41381fb8. Generate the OCC1 files once with
+`node --import tsx tools/assets/occlusion-dump.ts <directory>`. Save the original
+`packages/model/src/lightmap/occlusion.ts` from 3163948f separately. Copy this library's
+`test/templates.js` to the aich root as replay.mjs and run
+`node --import tsx replay.mjs <directory> <original.ts> <unpacked-package/index.js>`
+with absolute paths. The runner temporarily exposes each caster just after construction
+and calls its original vertex function on the recorded queries, including recovery samples.
+The two revisions share the same hierarchy code. Every output is checked as Float32 bytes
+against the dump, which is independently checked against 3163948f.
+
+Both timed paths start from the same typed arrays. They build a fresh BVH per mesh and
+return independent Float32 arrays. Timing includes copying inputs, filling JS scratch,
+WASM transfers and output allocation. Parsing, module loading and comparisons are outside
+the timer. Each template has one warm-up and three measured runs, alternating first
+implementation. Totals are medians of three whole-corpus sums, so they can differ from
+the sum of the row medians. Empty templates count toward totals but have no useful ratio.
+
+### Baseline profile
+
+On Walker (Linux x86_64), the 4195e0e package took 3,521.03 ms against typed JS at
+6,216.00 ms (1.77×). Three additional passes timed each public call independently.
+
+| Call | Included work | Median ms | Share |
+| --- | --- | ---: | ---: |
+| buildBVH | Instance, geometry transfer, validation and construction | 443.43 | 12.6% |
+| occlusion | Query transfer, frame, traversal, intersections and output copy | 3,077.39 | 87.4% |
+
+The two call medians need not sum to the end-to-end median. Even eliminating build time
+entirely would leave only 31 ms of headroom at twice the typed throughput. The query path
+is the priority. Tangent frames were already computed once per vertex.

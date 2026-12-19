@@ -22,6 +22,9 @@ const exposure = occlusion(tree, origins, normals, rays, 0.3, 0.001)
 
 ## API
 
+- `meshOcclusion(positions, indices, origins, normals, rays, radius, bias, floor?)` builds and
+  evaluates one mesh synchronously. Use it when each mesh has one batch. Calls reuse one
+  private WASM instance and its high-water memory while rebuilding the tree each time.
 - `buildBVH(positions, indices)` snapshots flat XYZ Float64Array positions and zero-based
   Uint32Array triangle triples. Reuse the opaque tree across batches. Drop the handle to let
   the garbage collector reclaim its WASM instance, hierarchy and scratch memory.

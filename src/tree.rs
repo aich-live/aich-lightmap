@@ -76,9 +76,16 @@ fn split(leaves: &mut [Leaf], bounds: Bounds) -> usize {
             entry.1 += 1;
         }
         let merge = |(a, n): (Bounds, usize), &(b, m): &(Bounds, usize)| (a.union(b), n + m);
+        let mut suffix = [(EMPTY, 0); BINS];
+        suffix[BINS - 1] = bins[BINS - 1];
+        for i in (1..BINS - 1).rev() {
+            suffix[i] = merge(suffix[i + 1], &bins[i]);
+        }
+        let mut prefix = (EMPTY, 0);
         for cut in 1..BINS {
-            let (left, l) = bins[..cut].iter().fold((EMPTY, 0), merge);
-            let (right, r) = bins[cut..].iter().fold((EMPTY, 0), merge);
+            prefix = merge(prefix, &bins[cut - 1]);
+            let (left, l) = prefix;
+            let (right, r) = suffix[cut];
             let cost = left.area() * l as f64 + right.area() * r as f64;
             if l.min(r) * 4 >= leaves.len() && cost < best {
                 choice = Some((axis, scale, cut));
@@ -140,23 +147,27 @@ impl Tree {
         if self.triangles.is_empty() || !ray.intersects(self.bounds) {
             return false;
         }
-        self.visit(self.root, ray)
+        if ray.inv.iter().all(|x| x.is_finite() && *x != 0.0) {
+            self.visit::<false>(self.root, ray)
+        } else {
+            self.visit::<true>(self.root, ray)
+        }
     }
 
     // Each split retains at most 3/4 of the leaves. Even 2^32 needs < 80 levels.
-    fn visit(&self, current: Range, ray: &Ray) -> bool {
+    fn visit<const PARALLEL: bool>(&self, current: Range, ray: &Ray) -> bool {
         if current.count > 0 {
             let batch = &self.triangles[current.start..current.start + current.count];
             return batch.iter().any(|t| ray.hits(t));
         }
         let pair = &self.pairs[current.start];
-        let mask = if ray.inv.iter().all(|x| x.is_finite() && *x != 0.0) {
+        let mask = if !PARALLEL {
             pair.mask(ray)
         } else {
             pair.parallel_mask(ray)
         };
-        (mask & 1 != 0 && self.visit(pair.children[0], ray))
-            || (mask & 2 != 0 && self.visit(pair.children[1], ray))
+        (mask & 1 != 0 && self.visit::<PARALLEL>(pair.children[0], ray))
+            || (mask & 2 != 0 && self.visit::<PARALLEL>(pair.children[1], ray))
     }
 }
 
@@ -170,8 +181,10 @@ impl Pair {
             let inv = f64x2_splat(ray.inv[i]);
             let a = f64x2_mul(f64x2_sub(self.slabs[i][0], start), inv);
             let b = f64x2_mul(f64x2_sub(self.slabs[i][1], start), inv);
-            near = f64x2_max(near, f64x2_min(a, b));
-            far = f64x2_min(far, f64x2_max(a, b));
+            // Finite inputs and finite nonzero reciprocals exclude NaN even on overflow.
+            // Ties can select either zero sign: only inclusive comparisons follow.
+            near = f64x2_pmax(near, f64x2_pmin(a, b));
+            far = f64x2_pmin(far, f64x2_pmax(a, b));
         }
         i64x2_bitmask(f64x2_ge(far, near))
     }

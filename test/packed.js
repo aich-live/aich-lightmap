@@ -10,6 +10,6 @@ const run = (...args) => execFileSync(process.execPath, args, { cwd, stdio: 'inh
 writeFileSync(join(cwd, 'package.json'), JSON.stringify({ private: true, type: 'module' }))
 cpSync('test', join(cwd, 'test'), { recursive: true })
 run(process.env.npm_execpath, 'install', '--ignore-scripts', '--offline', '--no-audit', '--no-fund',
-  resolve('aich-lightmap-0.1.0.tgz'))
+  resolve(`aich-lightmap-${process.env.npm_package_version}.tgz`))
 run('--test', 'test/kernel.test.js')
 if (process.argv.includes('--bench')) run('test/bench.js')

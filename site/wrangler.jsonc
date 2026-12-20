@@ -1,0 +1,5 @@
+{
+  "name": "aich-live-lightmap-site",
+  "assets": { "directory": "./.vitepress/dist" },
+  "routes": [{ "pattern": "lightmap.aich.live", "custom_domain": true }]
+}

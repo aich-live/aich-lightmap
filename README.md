@@ -1,12 +1,30 @@
 # aich-lightmap
 
-Compute short-range vertex exposure against an indexed triangle mesh. The npm archive includes
-a dependency-free Rust kernel compiled to WebAssembly. Consumers need Node 22 or a modern browser
-with WebAssembly SIMD128 and ES module support.
+Compute the fraction of short rays that escape an indexed triangle mesh at each sample point.
 
-Install with `npm install ./aich-lightmap-0.1.0.tgz`. For a browser, serve `index.js` and
-`occlusion.wasm` side by side over HTTP and import the module by URL or use an import map.
-The module loads the binary with top-level await. Both functions are synchronous after import.
+[![CI](https://github.com/aich-live/aich-lightmap/actions/workflows/ci.yml/badge.svg)][ci]
+[![npm](https://img.shields.io/npm/v/aich-lightmap)](https://www.npmjs.com/package/aich-lightmap)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](#license)
+
+## What it does
+
+- Trace a shared set of hemisphere rays in each sample's local frame.
+- Find two-sided triangle hits with a bounding volume hierarchy (BVH) and Möller–Trumbore tests.
+- Reuse a mesh across batches or build and query it in one call.
+- Optionally include a horizontal floor at a specified Y coordinate.
+
+Choose one length unit for all geometry and distances. Exposure is dimensionless.
+
+## Install
+
+Run `npm install aich-lightmap`. Use Node.js 22+ on Linux, macOS or Windows, or a browser with
+ES modules, top-level await and WebAssembly SIMD128. For direct browser imports, serve `index.js`
+and `occlusion.wasm` together over HTTP and map the package name to the module URL.
+
+## Quick start
+
+<!-- #region quick -->
+Sample two points below a triangle at Z = 0.2 m. Only the first ray crosses its footprint.
 
 ```js
 import { buildBVH, occlusion } from 'aich-lightmap'
@@ -17,28 +35,143 @@ const origins = new Float64Array([0.25, 0.25, 0, 2, 2, 0])
 const normals = new Float64Array([0, 0, 1, 0, 0, 1])
 const rays = new Float64Array([0, 0, 1])
 const exposure = occlusion(tree, origins, normals, rays, 0.3, 0.001)
-// Float32Array [0, 1]
+console.log(...exposure)
 ```
+
+```text
+0 1
+```
+<!-- #endregion quick -->
 
 ## API
 
-- `meshOcclusion(positions, indices, origins, normals, rays, radius, bias, floor?)` builds and
-  evaluates one mesh synchronously. Use it when each mesh has one batch. Calls reuse one
-  private WASM instance and its high-water memory while rebuilding the tree each time.
-- `buildBVH(positions, indices)` snapshots flat XYZ Float64Array positions and zero-based
-  Uint32Array triangle triples. Reuse the opaque tree across batches. Drop the handle to let
-  the garbage collector reclaim its WASM instance, hierarchy and scratch memory.
-- `occlusion(tree, origins, normals, rays, radius, bias, floor?)` takes three flat Float64Array buffers.
-  Supply one unit normal per origin and a shared nonempty set of unit hemisphere rays in local
-  tangent, bitangent, normal coordinates. Generate directions in the caller with the same math
-  library as the reference. Radius, bias and optional floor height use mesh units.
-  Omit the floor or pass NaN to disable it. A downward ray also counts as blocked when its
-  biased origin is at or above `floor - bias` and its signed distance along the ray to the
-  horizontal plane Y = floor is strictly less than the radius.
-- The result is an independent Float32Array with one value per origin. Zero means fully blocked.
-  One means every ray escaped. Mesh vertices and query points may differ.
+<!-- #region api -->
+Import loads the Wasm module. All three functions then run synchronously.
+Use flat arrays of triples. The tables use m for any consistent length unit.
 
-## Determinism
+### buildBVH
+
+```
+buildBVH(positions, indices)
+```
+
+| Parameter | Unit | Meaning |
+| --- | --- | --- |
+| positions | m | Float64Array of XYZ vertices |
+| indices | index | Uint32Array of zero-based triangle vertex indices |
+
+Returns an opaque snapshot. Drop the handle to let the garbage collector reclaim its Wasm instance.
+Wrong array types or incomplete triples throw `TypeError`. Out-of-bounds indices or buffers of
+2 GiB or more throw `RangeError`.
+
+### occlusion
+
+```
+occlusion(tree, origins, normals, rays, radius, bias, floor = NaN)
+```
+
+| Parameter | Unit | Meaning |
+| --- | --- | --- |
+| tree | — | Handle from buildBVH |
+| origins | m | Float64Array of XYZ samples, independent of mesh vertices |
+| normals | unit vector | Float64Array of one XYZ normal per sample |
+| rays | unit vector | Nonempty Float64Array in tangent, bitangent, normal coordinates |
+| radius | m | Exclusive upper distance from the shifted origin |
+| bias | m | Normal shift and exclusive lower distance for triangle hits |
+| floor | m | Optional Y plane, disabled by NaN |
+
+Returns an independent `Float32Array` of exposure values in sample order. Zero means fully
+blocked and one means fully exposed. Invalid handles, wrong array types or incomplete triples
+throw `TypeError`. Mismatched sample counts, empty rays, nonfinite radius or bias, and batch
+buffers totalling 2 GiB or more throw `RangeError`.
+
+### meshOcclusion
+
+```
+meshOcclusion(positions, indices, origins, normals, rays, radius, bias, floor = NaN)
+```
+
+| Parameter | Unit | Meaning |
+| --- | --- | --- |
+| positions | m | Float64Array of XYZ vertices |
+| indices | index | Uint32Array of triangle triples |
+| origins | m | Float64Array of XYZ samples |
+| normals | unit vector | Float64Array of XYZ normals |
+| rays | unit vector | Float64Array of local hemisphere directions |
+| radius | m | Maximum ray distance |
+| bias | m | Normal shift and minimum triangle distance |
+| floor | m | Optional floor height |
+
+Returns the same independent `Float32Array` as building then querying, with both sets of
+input errors. Each call rebuilds the tree and reuses a private Wasm instance and its peak memory.
+<!-- #endregion api -->
+
+## Worked examples
+
+<!-- #region worked -->
+### A screen at the range limit
+
+The screen is 0.625 m away. Shifting the sample by 0.125 m leaves exactly 0.5 m.
+The hit is excluded at that radius and included at 0.51 m.
+
+```js
+import { buildBVH, occlusion } from 'aich-lightmap'
+
+const vertices = new Float64Array([0, 0, 0.625, 1, 0, 0.625, 0, 1, 0.625])
+const tree = buildBVH(vertices, new Uint32Array([0, 1, 2]))
+const sample = new Float64Array([0.25, 0.25, 0])
+const forward = new Float64Array([0, 0, 1])
+for (const radius of [0.5, 0.51]) {
+  console.log(occlusion(tree, sample, forward, forward, radius, 0.125)[0])
+}
+```
+
+```text
+1
+0
+```
+
+### The underside of a panel
+
+A downward sample sits 0.25 m above a floor. The vertical ray reaches it in 0.25 m.
+The slanted ray needs 0.25 / 0.6 ≈ 0.417 m, beyond the 0.3 m radius. One of two rays escapes.
+
+```js
+import { meshOcclusion } from 'aich-lightmap'
+
+const sample = new Float64Array([0, 0.25, 0])
+const down = new Float64Array([0, -1, 0])
+const rays = new Float64Array([0, 0, 1, 0.8, 0, 0.6])
+const result = meshOcclusion(new Float64Array(), new Uint32Array(), sample, down, rays, 0.3, 0, 0)
+console.log(result[0])
+```
+
+```text
+0.5
+```
+<!-- #endregion worked -->
+
+## Validation
+
+<!-- #region validation -->
+The [kernel tests][tests] compare Float32 bytes against a [JavaScript reference][reference].
+They check triangle edges, strict distance bounds, floor intersections and seeded scenes.
+The large fixture uses 100,000 triangles, 50,000 samples and 24 directions.
+The [example runner][runner] checks all three printed results against the geometry above.
+<!-- #endregion validation -->
+
+## Limits
+
+<!-- #region limits -->
+Supply finite coordinates, unit normals and unit rays. The kernel does not validate normalization,
+choose directions, filter planes or recover face centres. Exposure weights each direction equally.
+It does not model reflected light or material transmission.
+
+A downward ray hits the optional floor when its shifted origin is at or above `floor - bias`
+and the signed ray distance to Y = floor is strictly less than the radius.
+<!-- #endregion limits -->
+
+## Determinism and platforms
 
 The target is the per-vertex ray calculation with no implicit floor. Plane filtering, selection of
 ray sets and face-centre recovery belong to the caller. Supply identical finite input bytes and
@@ -56,8 +189,20 @@ final `1 - hits / rayCount` rounds to f32.
 
 ## Development
 
-Install the Rust target with `rustup target add wasm32-unknown-unknown`. Run `npm run build`,
-then `npm test`. Run `npm pack` after building and `npm run packed` to test the archive in a
-temporary consumer. See [benchmarks](docs/benchmark.md) for the fixture and timings.
+Run `npm ci` and `rustup target add wasm32-unknown-unknown`, then `npm run build` and `npm test`.
+Run just the examples with `node --test test/examples.mjs`. Use `npm pack` and `npm run packed`
+to test an isolated installation. See the [benchmarks][bench] for timings.
+Use `npm run site:dev` for a preview or `npm run site:build` for static output.
 
-Licensed under MIT OR Apache-2.0.
+## License
+
+Copyright © 2026 aich-live contributors. MIT OR Apache-2.0.
+The package includes the JavaScript interface and a dependency-free Rust kernel compiled to Wasm.
+
+<!-- #region sources -->
+[ci]: https://github.com/aich-live/aich-lightmap/actions/workflows/ci.yml
+[tests]: https://github.com/aich-live/aich-lightmap/blob/main/test/kernel.test.js
+[reference]: https://github.com/aich-live/aich-lightmap/blob/main/test/reference.js
+[runner]: https://github.com/aich-live/aich-lightmap/blob/main/test/examples.mjs
+[bench]: https://github.com/aich-live/aich-lightmap/blob/main/docs/benchmark.md
+<!-- #endregion sources -->

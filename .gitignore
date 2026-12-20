@@ -3,3 +3,6 @@ node_modules/
 pkg/
 *.tgz
 /occlusion.wasm
+/site/.vitepress/cache/
+/site/.vitepress/dist/
+/site/public/kernel/

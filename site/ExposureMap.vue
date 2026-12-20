@@ -5,7 +5,7 @@ import { onMounted, ref, watch } from 'vue'
 import { height, samplePanel, width } from './scene.js'
 
 const canvas = ref(null)
-const radius = ref(0.28)
+const radius = ref(0.29)
 const ready = ref(false)
 const status = ref('Loading WebAssembly…')
 let sample

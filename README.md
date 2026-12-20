@@ -189,7 +189,8 @@ final `1 - hits / rayCount` rounds to f32.
 
 ## Development
 
-Run `npm ci` and `rustup target add wasm32-unknown-unknown`, then `npm run build` and `npm test`.
+Install the Rust target with `rustup target add wasm32-unknown-unknown`. Run `npm ci`, then `npm test`.
+The test command builds Wasm first. Use `npm run build` for a standalone build.
 Run just the examples with `node --test test/examples.mjs`. Use `npm pack` and `npm run packed`
 to test an isolated installation. See the [benchmarks][bench] for timings.
 Use `npm run site:dev` for a preview or `npm run site:build` for static output.

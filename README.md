@@ -6,14 +6,45 @@ Compute the fraction of short rays that escape an indexed triangle mesh at each 
 [![npm](https://img.shields.io/npm/v/aich-lightmap)](https://www.npmjs.com/package/aich-lightmap)
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](#license)
 
-## What it does
+## Why use it
 
-- Trace a shared set of hemisphere rays in each sample's local frame.
-- Find two-sided triangle hits with a bounding volume hierarchy (BVH) and Möller–Trumbore tests.
-- Reuse a mesh across batches or build and query it in one call.
-- Optionally include a horizontal floor at a specified Y coordinate.
+<!-- #region why -->
+- **Adjust shading without rebuilding the mesh index.** Reuse one bounding volume hierarchy
+  (BVH) when changing the ray radius, directions or sample points.
+- **Sample between vertices.** Supply positions and normals independently of the mesh to
+  shade a grid or a face centre without adding triangles.
+- **Use thin panels as blockers.** Rays hit either side of a triangle, so a shelf can
+  block rays from above and below with a single layer of faces.
+- **Add a floor by height.** Set a Y coordinate to include a horizontal plane without
+  extending the mesh.
+
+Exposure is the fraction of rays that escape. It does not model reflected light or transmission.
+<!-- #endregion why -->
 
 Choose one length unit for all geometry and distances. Exposure is dimensionless.
+
+## Performance
+
+<!-- #region performance -->
+Median time to query 50,000 points with 24 rays each on two facing sheets of 100,000
+triangles in total. The JavaScript reference and WebAssembly are checked byte for byte.
+
+| Run | Reference JS | aich-lightmap |
+| --- | ---: | ---: |
+| Original | 7,247.82 ms | 2,091.40 ms |
+| Current | @@REFERENCE_MS@@ ms | @@WASM_MS@@ ms |
+
+The original run used an Intel Xeon Platinum 8255C at 2.50 GHz on Linux x86_64 with
+Node.js v22.23.3 and V8 12.4.254.21-node.57. It rotated three implementations,
+including a JavaScript variant with typed scratch space.
+The current run alternates the two shown above on @@MACHINE@@ with @@RUNTIME@@.
+
+Each run uses seed 93400, radius 0.3 and bias 0.001. After one warm-up per implementation,
+five timed batches reuse each tree. Times include output allocation and WebAssembly
+transfers but exclude compilation, tree construction and byte comparisons.
+<!-- #endregion performance -->
+
+See the [benchmark notes][bench] for the original run and subsequent kernel revisions.
 
 ## Install
 
@@ -193,6 +224,7 @@ Install the Rust target with `rustup target add wasm32-unknown-unknown`. Run `np
 The test command builds Wasm first. Use `npm run build` for a standalone build.
 Run just the examples with `node --test test/examples.mjs`. Use `npm pack` and `npm run packed`
 to test an isolated installation. See the [benchmarks][bench] for timings.
+After building, run `node bench/site.mjs` for the two-sheet comparison.
 Use `npm run site:dev` for a preview or `npm run site:build` for static output.
 
 ## License

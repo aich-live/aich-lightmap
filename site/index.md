@@ -1,8 +1,28 @@
+<script setup>
+import Room from './Room.vue'
+</script>
+
 # aich-lightmap
 
-Compute short-range exposure at sample points around a triangle mesh.
+Shade contacts in a 3D mesh by measuring how many rays reach a chosen distance without hitting a surface.
 
-[Try the exposure map](./examples.md) · [Read the guide](./guide.md) · [Changelog](./changelog.md)
+[Examples](./examples.md) · [Guide](./guide.md) · [API](./api.md) · [Changelog](./changelog.md)
+
+<Room />
+
+Increase the radius to see the floor darken under the chairs as more rays reach the seats.
+Increase the sample count to trace more directions at each surface point.
+The timer measures the exposure query in a browser worker, excluding tree construction and drawing.
+
+## Why use it
+
+<!--@include: ../README.md#why-->
+
+## Performance
+
+<!--@include: ../README.md#performance-->
+
+[Benchmark method and kernel revisions](./benchmark.md)
 
 ## Install
 

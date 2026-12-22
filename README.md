@@ -32,12 +32,12 @@ triangles in total. The JavaScript reference and WebAssembly are checked byte fo
 | Run | Reference JS | aich-lightmap |
 | --- | ---: | ---: |
 | Original | 7,247.82 ms | 2,091.40 ms |
-| Current | @@REFERENCE_MS@@ ms | @@WASM_MS@@ ms |
+| Current | 6,551 ms | 819 ms |
 
 The original run used an Intel Xeon Platinum 8255C at 2.50 GHz on Linux x86_64 with
 Node.js v22.23.3 and V8 12.4.254.21-node.57. It rotated three implementations,
 including a JavaScript variant with typed scratch space.
-The current run alternates the two shown above on @@MACHINE@@ with @@RUNTIME@@.
+The current run alternates the two shown above on Intel Xeon Platinum 8255C at 2.50 GHz (Linux x64) with Node.js v22.23.3.
 
 Each run uses seed 93400, radius 0.3 and bias 0.001. After one warm-up per implementation,
 five timed batches reuse each tree. Times include output allocation and WebAssembly

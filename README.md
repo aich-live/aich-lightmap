@@ -6,6 +6,12 @@ Compute the fraction of short rays that escape an indexed triangle mesh at each 
 [![npm](https://img.shields.io/npm/v/aich-lightmap)](https://www.npmjs.com/package/aich-lightmap)
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](#license)
 
+[![Furnished corner with baked contact shading under stairs, shelves and chairs](https://raw.githubusercontent.com/aich-live/aich-lightmap/main/docs/demo.webp)](https://lightmap.aich.live)
+
+**[Live demo](https://lightmap.aich.live)** · [Guide](https://lightmap.aich.live/guide) · [Examples](https://lightmap.aich.live/examples) · [API](https://lightmap.aich.live/api) · [Validation](https://lightmap.aich.live/validation)
+
+**Speed:** 1.2 million rays against 100,000 triangles in 0.82 s, 8 times as fast as the JavaScript reference. [Conditions and more figures](#performance)
+
 ## Why use it
 
 <!-- #region why -->

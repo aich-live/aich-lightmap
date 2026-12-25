@@ -2,7 +2,7 @@
 // Only the module wrapper accesses the raw buffer pointers.
 mod tree;
 use std::cell::RefCell;
-use tree::Tree;
+use tree::{Leaf, Range, Tree};
 
 type V = [f64; 3];
 
@@ -27,6 +27,7 @@ fn cross(a: V, b: V) -> V {
     ]
 }
 
+#[derive(Clone, Copy)]
 struct Triangle {
     a: V,
     u: V,
@@ -37,16 +38,6 @@ struct Triangle {
 struct Bounds {
     lo: V,
     hi: V,
-}
-
-enum Branch {
-    Leaf(Vec<Triangle>),
-    Pair(Box<Node>, Box<Node>),
-}
-
-struct Node {
-    bounds: Bounds,
-    branch: Branch,
 }
 
 fn partition(faces: &mut [(Bounds, Triangle)], bounds: Bounds) -> usize {
@@ -74,7 +65,14 @@ fn partition(faces: &mut [(Bounds, Triangle)], bounds: Bounds) -> usize {
     }
 }
 
-fn hierarchy(faces: &mut [(Bounds, Triangle)]) -> Node {
+// Append the leaves of one subtree in visiting order and return its bounds.
+// Shared vectors keep linear memory from growing once per node: V8 may answer each growth
+// with a full garbage collection, whose cost follows the size of the caller's heap.
+fn hierarchy(
+    faces: &mut [(Bounds, Triangle)],
+    leaves: &mut Vec<Leaf>,
+    triangles: &mut Vec<Triangle>,
+) -> Bounds {
     let mut bounds = Bounds {
         lo: [f64::INFINITY; 3],
         hi: [f64::NEG_INFINITY; 3],
@@ -85,28 +83,23 @@ fn hierarchy(faces: &mut [(Bounds, Triangle)]) -> Node {
             bounds.hi[i] = bounds.hi[i].max(b.hi[i]);
         }
     }
-    let branch = if faces.len() <= 8 {
-        Branch::Leaf(
-            faces
-                .iter()
-                .map(|(_, t)| Triangle {
-                    a: t.a,
-                    u: t.u,
-                    v: t.v,
-                })
-                .collect(),
-        )
-    } else {
-        let mid = partition(faces, bounds);
-        let (l, r) = faces.split_at_mut(mid);
-        let mut left = Box::new(hierarchy(l));
-        let mut right = Box::new(hierarchy(r));
-        if right.bounds.lo[2] < left.bounds.lo[2] {
-            std::mem::swap(&mut left, &mut right);
-        }
-        Branch::Pair(left, right)
-    };
-    Node { bounds, branch }
+    if faces.len() <= 8 {
+        let start = triangles.len();
+        let count = faces.len();
+        triangles.extend(faces.iter().map(|f| f.1));
+        leaves.push((bounds, Range { start, count }));
+        return bounds;
+    }
+    let mid = partition(faces, bounds);
+    let (l, r) = faces.split_at_mut(mid);
+    let first = leaves.len();
+    let left = hierarchy(l, leaves, triangles);
+    let second = leaves.len();
+    let right = hierarchy(r, leaves, triangles);
+    if right.lo[2] < left.lo[2] {
+        leaves[first..].rotate_left(second - first);
+    }
+    bounds
 }
 
 struct Ray {
@@ -182,9 +175,8 @@ fn exposure(tree: &Tree, p: V, n: V, rays: &[V], radius: f64, bias: f64, floor: 
             radius,
             bias,
         };
-        let floor_hit = dir[1] < 0.0
-            && origin[1] >= floor - bias
-            && (floor - origin[1]) / dir[1] < radius;
+        let floor_hit =
+            dir[1] < 0.0 && origin[1] >= floor - bias && (floor - origin[1]) / dir[1] < radius;
         if floor_hit || tree.blocked(&ray) {
             hits += 1;
         }
@@ -224,7 +216,7 @@ pub fn indices(count: usize) -> *mut u32 {
 pub fn build() {
     STATE.with_borrow_mut(|s| {
         s.tree = None;
-        let mut faces: Vec<_> = s
+        let faces: Vec<_> = s
             .indices
             .chunks_exact(3)
             .map(|idx| {
@@ -244,7 +236,7 @@ pub fn build() {
             })
             .collect();
         s.indices.clear();
-        s.tree = Some(Tree::new(hierarchy(&mut faces)));
+        s.tree = Some(Tree::new(faces));
     });
 }
 

@@ -15,7 +15,7 @@
   "scripts": {
     "build": "cargo build --release --target wasm32-unknown-unknown && node test/copy.js",
     "pretest": "npm run build",
-    "test": "node --test test/kernel.test.js test/examples.mjs test/scene.test.js",
+    "test": "node --test test/kernel.test.js test/memory.test.js test/examples.mjs test/scene.test.js",
     "packed": "node test/packed.js",
     "bench": "node test/bench.js",
     "prepack": "npm run build",

@@ -1,12 +1,12 @@
 // Regroup whole reference leaves so a tighter box can never hide a grazing hit.
 // Each internal node stores both children's slabs in adjacent SIMD lanes.
-use super::{Bounds, Branch, Node, Ray, Triangle};
+use super::{hierarchy, Bounds, Ray, Triangle};
 use std::arch::wasm32::*;
 
 #[derive(Clone, Copy)]
-struct Range {
-    start: usize,
-    count: usize,
+pub struct Range {
+    pub start: usize,
+    pub count: usize,
 }
 
 struct Pair {
@@ -41,22 +41,7 @@ impl Bounds {
     }
 }
 
-type Leaf = (Bounds, Range);
-
-fn collect(node: Node, leaves: &mut Vec<Leaf>, triangles: &mut Vec<Triangle>) {
-    match node.branch {
-        Branch::Leaf(batch) => {
-            let start = triangles.len();
-            let count = batch.len();
-            triangles.extend(batch);
-            leaves.push((node.bounds, Range { start, count }));
-        }
-        Branch::Pair(a, b) => {
-            collect(*a, leaves, triangles);
-            collect(*b, leaves, triangles);
-        }
-    }
-}
+pub type Leaf = (Bounds, Range);
 
 const BINS: usize = 12;
 
@@ -109,11 +94,12 @@ fn split(leaves: &mut [Leaf], bounds: Bounds) -> usize {
 }
 
 impl Tree {
-    pub fn new(root: Node) -> Self {
+    pub fn new(mut faces: Vec<(Bounds, Triangle)>) -> Self {
         let mut leaves = Vec::new();
-        let mut triangles = Vec::new();
-        collect(root, &mut leaves, &mut triangles);
-        let mut pairs = Vec::new();
+        let mut triangles = Vec::with_capacity(faces.len());
+        hierarchy(&mut faces, &mut leaves, &mut triangles);
+        drop(faces);
+        let mut pairs = Vec::with_capacity(leaves.len() - 1);
         let (bounds, root) = Self::pack(&mut leaves, &mut pairs);
         Self {
             pairs,
@@ -132,9 +118,7 @@ impl Tree {
         let (left, right) = leaves.split_at_mut(mid);
         let (a, l) = Self::pack(left, pairs);
         let (b, r) = Self::pack(right, pairs);
-        let slabs = std::array::from_fn(|i| {
-            [f64x2(a.lo[i], b.lo[i]), f64x2(a.hi[i], b.hi[i])]
-        });
+        let slabs = std::array::from_fn(|i| [f64x2(a.lo[i], b.lo[i]), f64x2(a.hi[i], b.hi[i])]);
         let start = pairs.len();
         pairs.push(Pair {
             slabs,

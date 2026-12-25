@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
-- Build the tree in shared vectors. Linear memory now grows a few times per build instead of
-  hundreds of times. On Node 22 each growth could start a full garbage collection: 300,000
-  triangles beside a 340 MB heap took 12.3 s and now take 0.5 s. Peak memory is about half.
-  Results are the same bytes.
+- Build the tree in shared vectors. A build of 300,000 triangles now grows linear memory 10 times
+  instead of 466. On Node 22 and 24 such a growth can start a full garbage collection, so a build
+  was slow in a process with a large heap. With 300,000 random triangles beside a heap of about
+  340 MB, the median on Linux x64 fell from 49.5 s to 3.3 s on Node 22 and from 28.9 s to 1.4 s
+  on Node 24. With a small heap it fell from 0.7 s to 0.45 s.
+- Peak memory of that build fell from 151 to 87 MiB. Results are the same bytes.
 
 ## 0.1.1
 

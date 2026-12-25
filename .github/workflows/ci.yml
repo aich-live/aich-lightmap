@@ -22,6 +22,8 @@ jobs:
           name: package
           path: '*.tgz'
           if-no-files-found: error
+  performance:
+    uses: aich-live/.github/.github/workflows/perf.yml@main
   verify:
     needs: pack
     strategy:

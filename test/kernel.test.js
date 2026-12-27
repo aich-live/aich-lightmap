@@ -142,3 +142,26 @@ test('one-shot meshes keep outputs and retained trees independent across rebuild
   assert.equal(first[0], 0)
   assert.equal(occlusion(tree, ...args)[0], 0)
 })
+
+test('a failed evaluation cannot leak its mesh or overwrite earlier batches', () => {
+  const block = f(0, 0, 0.5, 1, 0, 0.5, 0, 1, 0.5)
+  const far = f(0, 0, 2, 1, 0, 2, 0, 1, 2)
+  const origin = f(0.25, 0.25, 0)
+  const args = [origin, forward, forward, 1, 0]
+  const retained = buildBVH(block, one)
+  const first = meshOcclusion(block, one, ...args)
+  const invalid = [
+    [origin, f(), forward, 1, 0],
+    [origin, forward, f(), 1, 0],
+    [origin, forward, forward, NaN, 0],
+    [origin, forward, forward, 1, Infinity],
+  ]
+  for (const batch of invalid) {
+    assert.throws(() => meshOcclusion(far, one, ...batch), RangeError)
+    assert.deepEqual(meshOcclusion(block, one, ...args), new Float32Array([0]))
+    assert.throws(() => meshOcclusion(block, one, ...batch), RangeError)
+    assert.deepEqual(meshOcclusion(far, one, ...args), new Float32Array([1]))
+    assert.deepEqual(first, new Float32Array([0]))
+    assert.deepEqual(occlusion(retained, ...args), first)
+  }
+})
